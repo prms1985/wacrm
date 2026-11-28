@@ -180,6 +180,8 @@ Key pages:
 
 - [Connect WhatsApp Business](./docs/whatsapp-coexistence.md) — configure
   Facebook Login for Business and WhatsApp Embedded Signup
+- [Meta MCP connections](./docs/meta-mcp.md) — authenticate Meta's developer
+  and WhatsApp tools in Codex
 
 ## Stack
 

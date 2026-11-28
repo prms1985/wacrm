@@ -1,0 +1,6 @@
+# Official Meta MCP servers for this project. Authenticate each with codex mcp login.
+[mcp_servers.devtools]
+url = "https://mcp.facebook.com/devtools"
+
+[mcp_servers.whatsapp_business_tools]
+url = "https://mcp.facebook.com/whatsapp_business_tools"
