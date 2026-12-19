@@ -391,6 +391,16 @@ export interface PipelineStage {
 
 export type DealStatus = 'open' | 'won' | 'lost';
 
+export type FollowUpReason = 'lead' | 'price' | 'follow_up' | 'no_response' | 'other' | 'declined';
+
+/** Computed from the contact's WhatsApp thread (migration 069). */
+export interface PipelineReply {
+  conversationId: string;
+  preview: string;
+  receivedAt: string;
+  intent: 'price' | 'declined' | 'lead' | null;
+}
+
 export interface Deal {
   id: string;
   user_id: string;
@@ -414,6 +424,8 @@ export interface Deal {
   contact?: Contact;
   stage?: PipelineStage;
   assignee?: Profile;
+  follow_up_reason?: FollowUpReason | null;
+  pipeline_reply?: PipelineReply | null;
 }
 
 export type BroadcastStatus = 'draft' | 'scheduled' | 'sending' | 'sent' | 'failed';

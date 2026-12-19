@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { SubscribedApp } from '@/lib/whatsapp/meta-api';
 
 let callerRole = 'admin';
 let signedIn = true;
@@ -109,11 +110,12 @@ const meta = vi.hoisted(() => ({
   listWabaPhoneNumbers: vi.fn(async () => [{ id: '111222333' }]),
   registerPhoneNumber: vi.fn(async () => ({ success: true })),
   subscribeWabaToApp: vi.fn(async () => ({ success: true })),
-  getSubscribedApps: vi.fn(async () => []),
+  getSubscribedApps: vi.fn(async (): Promise<SubscribedApp[]> => []),
 }));
 vi.mock('@/lib/whatsapp/meta-api', () => meta);
 
 import { DELETE, GET, POST } from './route';
+import { GET as verifyRegistration } from './verify-registration/route';
 import { __resetRateLimitForTests } from '@/lib/rate-limit';
 
 function saveConfig(overrides: Record<string, unknown> = {}) {
@@ -308,6 +310,36 @@ describe('DELETE /api/whatsapp/config', () => {
 });
 
 describe('GET /api/whatsapp/config', () => {
+  it.each([
+    ['other-app', false],
+    ['inbox-app', true],
+  ] as const)(
+    'checks the receiving app when Meta lists %s',
+    async (app, expected) => {
+      storedConfig = {
+        ...STORED_CONFIG,
+        registered_at: '2026-01-01T00:00:00Z',
+      };
+      const subscriptions = [{ whatsapp_business_api_data: { id: app } }];
+      meta.getSubscribedApps
+        .mockResolvedValueOnce(subscriptions)
+        .mockResolvedValueOnce(subscriptions);
+      vi.stubEnv('META_APP_ID', 'inbox-app');
+      try {
+        expect(await (await GET()).json()).toMatchObject({
+          connected: true,
+          waba_subscription: { subscribed: expected, app_id_match: expected },
+        });
+        expect(await (await verifyRegistration()).json()).toMatchObject({
+          live: expected,
+          checks: { phone_metadata_ok: true, waba_subscribed_to_app: expected },
+        });
+      } finally {
+        vi.unstubAllEnvs();
+      }
+    }
+  );
+
   it('stays readable for a viewer and never returns the token', async () => {
     callerRole = 'viewer';
     storedConfig = STORED_CONFIG;

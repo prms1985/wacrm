@@ -134,6 +134,7 @@ interface PlanFixture {
 }
 
 interface PlanWrites {
+  contactAccount?: unknown;
   statusFilter?: unknown;
   failedIds?: unknown;
   failedIdBatches?: unknown[];
@@ -147,7 +148,10 @@ function planDb(fx: PlanFixture, writes: PlanWrites = {}): SupabaseClient {
       let range: [number, number] | null = null;
       const b: Record<string, unknown> = {
         select: () => b,
-        eq: () => b,
+        eq: (column: string, value: unknown) => {
+          if (column === 'contact.account_id') writes.contactAccount = value;
+          return b;
+        },
         order: () => b,
         range: (from: number, to: number) => {
           range = [from, to];
@@ -198,6 +202,7 @@ function planDb(fx: PlanFixture, writes: PlanWrites = {}): SupabaseClient {
 
 const BROADCAST = {
   id: 'bc-1',
+  user_id: 'u-1',
   template_name: 'order_update',
   template_language: 'en_US',
 };
@@ -211,6 +216,7 @@ function recipient(
 ) {
   return {
     id,
+    contact_id: `contact-${id}`,
     template_params: params,
     contact: phone ? { phone } : null,
   };
@@ -237,17 +243,22 @@ describe('planBroadcastResume', () => {
     );
 
     expect(writes.statusFilter).toEqual(['pending']);
+    expect(writes.contactAccount).toBe('acct-1');
+    expect(plan.accountId).toBe('acct-1');
+    expect(plan.auditUserId).toBe('u-1');
     // Phones are stored sanitized (no leading '+'), same as the shape
     // createBroadcast plans — deliverBroadcast feeds them to
     // phoneVariants from here.
     expect(plan.planned).toEqual([
       {
         recipientRowId: 'r1',
+        contactId: 'contact-r1',
         phone: '15551234567',
         params: ['A123', 'Friday'],
       },
       {
         recipientRowId: 'r2',
+        contactId: 'contact-r2',
         phone: '15559876543',
         params: ['B456', 'Monday'],
       },

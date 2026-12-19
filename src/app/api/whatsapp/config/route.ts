@@ -245,7 +245,7 @@ export async function GET(request?: Request) {
         const state = appSubscriptionState(subs, process.env.META_APP_ID);
         wabaSubscription = {
           checked: true,
-          subscribed: state.subscribed,
+          subscribed: state.appIdMatch ?? state.subscribed,
           app_id_match: state.appIdMatch,
         };
       } catch (err) {

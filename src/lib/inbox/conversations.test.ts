@@ -1,9 +1,10 @@
 import { describe, it, expect } from "vitest";
 import {
+  applyMessagePreview,
   matchesContactFilters,
   normalizeConversation,
 } from "./conversations";
-import type { Conversation } from "@/types";
+import type { Conversation, Message } from "@/types";
 
 function makeConversation(
   contact: Partial<Conversation["contact"]> | null,
@@ -29,6 +30,39 @@ function makeConversation(
       : undefined,
   };
 }
+
+describe("applyMessagePreview", () => {
+  const broadcast: Message = {
+    id: "m1",
+    conversation_id: "c1",
+    sender_type: "bot",
+    content_type: "template",
+    template_name: "offer",
+    content_text: "Hello Sam",
+    created_at: "2026-10-16T10:00:00Z",
+    status: "sent",
+  };
+
+  it("moves an updated chat up without adding an unread broadcast", () => {
+    const other = { ...makeConversation(null), id: "c2", last_message_at: "2026-10-15T10:00:00Z" };
+    const chat = { ...makeConversation(null), unread_count: 2 };
+    const list = applyMessagePreview([other, chat], broadcast);
+    expect(list[0]).toMatchObject({ id: "c1", unread_count: 2, last_message_text: "Hello Sam" });
+    expect(list[1]).toBe(other);
+  });
+
+  it("keeps a newer preview when an older broadcast arrives", () => {
+    const list = [{ ...makeConversation(null), last_message_at: "2026-10-16T10:01:00Z" }];
+    expect(applyMessagePreview(list, broadcast)).toBe(list);
+  });
+
+  it("counts only incoming messages in inactive chats", () => {
+    const list = [makeConversation(null)];
+    const inbound: Message = { ...broadcast, sender_type: "customer" };
+    expect(applyMessagePreview(list, inbound)[0].unread_count).toBe(1);
+    expect(applyMessagePreview(list, inbound, "c1")[0].unread_count).toBe(0);
+  });
+});
 
 const tag = (id: string, name = id) => ({
   id,

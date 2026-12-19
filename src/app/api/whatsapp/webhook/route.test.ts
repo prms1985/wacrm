@@ -8,6 +8,7 @@ const h = vi.hoisted(() => ({
   dispatchInboundToAiReply: vi.fn(),
   dispatchWebhookEvent: vi.fn(),
   applyMessageStatus: vi.fn(),
+  syncPipelineReplies: vi.fn(),
   state: {
     // Result the message upsert's .select() resolves to. A genuine insert
     // returns the row; a replayed delivery conflicts and returns [].
@@ -211,6 +212,7 @@ vi.mock('@supabase/supabase-js', () => ({
     },
     rpc: (name: string, args: Record<string, unknown>) => {
       h.state.rpcCalls.push({ name, args })
+      if (name === 'sync_pipeline_replies') return h.syncPipelineReplies(args)
       return Promise.resolve({ data: null, error: null })
     },
     // Service-role Storage, used by the inbound-media mirror (#466).
@@ -400,6 +402,7 @@ beforeEach(() => {
   h.dispatchInboundToAiReply.mockResolvedValue(undefined)
   h.dispatchWebhookEvent.mockResolvedValue(undefined)
   h.applyMessageStatus.mockResolvedValue([])
+  h.syncPipelineReplies.mockResolvedValue({ data: 1, error: null })
   h.runAutomationsForTrigger.mockImplementation(() => {
     h.state.automationStarted++
     return new Promise<void>((resolve) => {
@@ -423,9 +426,31 @@ describe('inbound webhook: idempotent insert (#367)', () => {
       ignoreDuplicates: true,
     })
     // Downstream side effects ran exactly once.
-    expect(h.state.rpcCalls).toHaveLength(1)
+    expect(h.syncPipelineReplies).toHaveBeenCalledExactlyOnceWith({
+      p_account_id: 'acc-1',
+      p_conversation_id: 'conv-1',
+    })
     expect(h.dispatchInboundToFlows).toHaveBeenCalledTimes(1)
     expect(h.dispatchWebhookEvent).toHaveBeenCalledTimes(1)
+  })
+
+  it('finishes deal automations before sync and keeps delivering when sync fails', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+    let completed = 0
+    h.syncPipelineReplies.mockImplementationOnce(async () => {
+      completed = h.state.automationCompleted
+      return { error: { message: 'unavailable' } }
+    })
+    try {
+      await runWebhook()
+      expect(completed).toBeGreaterThan(0)
+      expect(completed).toBe(h.state.automationStarted)
+      expect(h.dispatchInboundToAiReply).toHaveBeenCalledTimes(1)
+      expect(h.dispatchWebhookEvent).toHaveBeenCalledTimes(1)
+      expect(log).toHaveBeenCalledWith('[webhook] Failed to sync pipeline reply:', expect.anything())
+    } finally {
+      log.mockRestore()
+    }
   })
 
   it('a replayed delivery is a no-op: no unread bump, no fan-out', async () => {
@@ -448,7 +473,7 @@ describe('inbound webhook: atomic unread bump (#369)', () => {
   it('increments unread through the DB-side RPC, not a read-modify-write', async () => {
     await runWebhook()
 
-    expect(h.state.rpcCalls).toHaveLength(1)
+    expect(h.state.rpcCalls.filter(call => call.name === 'bump_conversation_on_inbound')).toHaveLength(1)
     expect(h.state.rpcCalls[0]).toMatchObject({
       name: 'bump_conversation_on_inbound',
       args: { p_conversation_id: 'conv-1' },
@@ -458,9 +483,8 @@ describe('inbound webhook: atomic unread bump (#369)', () => {
 
 describe('inbound webhook: template quick-reply buttons (#478)', () => {
   // A customer tapping a QUICK_REPLY button on a broadcast template.
-  // `context.id` points at the template message we sent — which the
-  // broadcast path never wrote to `messages`, so the parent lookup
-  // legitimately misses and the reply is stored unquoted.
+  // The original template may be missing for an older broadcast.
+  // Store the reply even when the parent lookup misses.
   const templateButtonTap = {
     id: 'wamid.BTN1',
     from: '15551230000',
@@ -469,6 +493,30 @@ describe('inbound webhook: template quick-reply buttons (#478)', () => {
     button: { text: 'Yes, interested', payload: 'YES_INTERESTED' },
     context: { id: 'wamid.BROADCAST1' },
   }
+
+  it('links a button reply to the saved broadcast in the same chat', async () => {
+    h.state.replyContextParent = { id: 'broadcast-message' }
+    await runWebhook(templateButtonTap)
+    expect(h.state.upsertCalls[0].row.reply_to_message_id).toBe('broadcast-message')
+    expect(h.syncPipelineReplies).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps the button tap when the sender is only on the message', async () => {
+    const value = {
+      metadata: { phone_number_id: 'pn-1' },
+      messages: [templateButtonTap],
+    }
+    const body = { entry: [{ changes: [{ field: 'messages', value }] }] }
+    await POST(signedPost(JSON.stringify(body)))
+    for (const cb of h.state.afterCallbacks) await cb()
+    expect(h.state.upsertCalls[0].row).toMatchObject({
+      sender_type: 'customer',
+      content_type: 'interactive',
+      content_text: 'Yes, interested',
+      interactive_reply_id: 'YES_INTERESTED',
+    })
+    expect(h.state.rpcCalls[0].name).toBe('bump_conversation_on_inbound')
+  })
 
   it('stores the tap as an interactive reply, not an unsupported message', async () => {
     await runWebhook(templateButtonTap)

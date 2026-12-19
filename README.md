@@ -38,8 +38,8 @@ clone or fork it to run your own CRM.
   calculated quotation drafts, admin approval, PDF generation and WhatsApp
   delivery. The AI can collect quotation requests for staff review. See
   [docs/quotations.md](./docs/quotations.md) for setup and behavior.
-- **Broadcasts** with Meta-approved templates, delivery + read
-  tracking, per-recipient variable substitution.
+- **Broadcasts** with Meta-approved templates, delivery and read
+  tracking, and personalized messages in each recipient's inbox thread.
 - **No-code automations** — triggers on inbound messages, new
   contacts, keywords, or schedule; conditional branches, waits,
   tags, webhooks. Visual builder.
@@ -106,6 +106,39 @@ The UI ships in English, Korean, Brazilian Portuguese and Spanish — set
 
 Prefer containers? See [docs/docker.md](./docs/docker.md) for the
 Dockerfile + Docker Compose setup.
+
+### Follow up on customer replies
+
+Apply [migration 069](./supabase/migrations/069_pipeline_replies.sql) after
+068, then deploy the app. The WhatsApp webhook checks for an existing open
+deal after running automations. Opening Pipelines as an agent or admin also
+imports pending replies from open and pending conversations. Broadcast sends,
+delivery receipts, reactions and imported WhatsApp history do not create leads.
+
+The Sales Pipeline uses its New Lead stage. For renamed boards the first
+available pipeline and first stage serve as defaults. Open a deal and use
+**Sales follow-up** to record a missed follow-up, no response, price objection
+or another reason. The **Missed customers** and **Leads** filters keep each
+customer's sales stage and value intact. **Open chat** goes to that thread.
+
+Automatic classification checks explicit phrases and WhatsApp button replies.
+A clear price objection appears in Missed customers. A price inquiry or
+unrecognized reply defaults to Leads. An explicit refusal prevents automatic
+enrollment and removes the chat from both follow-up lists until the customer
+expresses interest again. Existing deals remain in All deals. Time alone
+never marks a missed follow-up. No follow-up messages are sent by this feature.
+
+### Restore an older broadcast to the inbox
+
+Copy the broadcast ID from the end of its dashboard URL. From a local
+checkout with the project's Supabase credentials in `.env.local`, run
+`npm run broadcast:restore-inbox -- <broadcast-id>` to count eligible
+recipients. Append `--apply` to insert missing messages. The command
+never sends a WhatsApp message and preserves newer conversation previews.
+
+Recovery uses the saved WhatsApp IDs, send times, recipient parameters
+and the currently synced template. Earlier edits and custom media overrides
+may be unavailable. The inbox shows the template name if the body is missing.
 
 ## 🚀 Deploy on Hostinger (recommended)
 

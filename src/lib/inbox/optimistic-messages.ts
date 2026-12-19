@@ -39,6 +39,18 @@ export function applyRealtimeInsert(prev: Message[], row: Message): Message[] {
   );
   const withoutMatchedTemp =
     tempIndex >= 0 ? prev.filter((_, i) => i !== tempIndex) : prev;
+  // A broadcast can be saved after its reply, including during recovery.
+  if (row.sender_type === "bot" && row.content_type === "template") {
+    const sentAt = createdAtMs(row);
+    const index = withoutMatchedTemp.findIndex((m) => createdAtMs(m) > sentAt);
+    if (index >= 0) {
+      return [
+        ...withoutMatchedTemp.slice(0, index),
+        row,
+        ...withoutMatchedTemp.slice(index),
+      ];
+    }
+  }
   return [...withoutMatchedTemp, row];
 }
 

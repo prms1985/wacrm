@@ -774,6 +774,8 @@
       "creating": "Creando...",
       "createPipelineBtn": "Crear pipeline",
       "toastFailedLoadPipelines": "Error al cargar los pipelines",
+      "toastFailedLoadDeals": "Error al cargar los negocios",
+      "replySyncFailed": "No se pudieron sincronizar las respuestas de los clientes. Comprueba que se haya aplicado la migración 069 y vuelve a cargar el tablero.",
       "toastFailedMoveDeal": "Error al mover el negocio",
       "toastFailedCreatePipeline": "Error al crear el pipeline",
       "toastPipelineCreated": "Pipeline creado",
@@ -788,10 +790,24 @@
       }
     },
     "board": {
+      "all": "Todos los negocios",
+      "leads": "Leads",
+      "missed": "Clientes por recuperar",
+      "missedHint": "Abre un negocio para indicar que faltó seguimiento o que el precio era alto.",
       "dropDealHere": "Suelta un negocio aquí",
       "addDeal": "Agregar negocio"
     },
+    "reasons": {
+      "lead": "Lead",
+      "price": "Perdido · Precio",
+      "follow_up": "Perdido · Falta de seguimiento",
+      "no_response": "Perdido · Sin respuesta",
+      "other": "Perdido · Otro motivo",
+      "declined": "Sin interés · No contactar"
+    },
     "card": {
+      "openChat": "Abrir chat",
+      "unassigned": "Sin asignar",
       "noContact": "Sin contacto",
       "won": "Ganado",
       "lost": "Perdido"
@@ -804,7 +820,9 @@
       "contact": "Contacto",
       "selectContact": "Selecciona un contacto",
       "searchContacts": "Buscar contactos por nombre o teléfono",
-      "linkToConversation": "Vincular a una conversación",
+      "linkToConversation": "Abrir conversación",
+      "followUp": "Seguimiento comercial",
+      "automatic": "Automático según las respuestas del cliente",
       "value": "Valor",
       "currency": "Moneda",
       "expectedCloseDate": "Fecha estimada de cierre",
@@ -1946,10 +1964,10 @@
       "notConnected": "No conectado",
       "connectedDesc": "Tu token de acceso se autentica con Meta. Revisa el estado de registro abajo para saber si los webhooks están realmente conectados.",
       "notConnectedDesc": "Configura abajo tus credenciales de la API de Meta para conectar tu cuenta de WhatsApp Business.",
-      "registered": "Registrado: Meta entregará los eventos a AiBA",
+      "registered": "Número de teléfono registrado",
       "notRegistered": "No registrado: Meta no entregará eventos",
       "verifyWithMeta": "Verificar con Meta",
-      "subscribedSince": "Suscrito desde {date}. Haz clic en Verificar con Meta si los eventos dejan de llegar.",
+      "subscribedSince": "Registrado el {date}. Usa Verificar con Meta para comprobar la suscripción de la app.",
       "unknownDate": "desconocida",
       "lastAttemptFailed": "El último intento falló con: ",
       "retryHint": "Ingresa (o corrige) el PIN de dos pasos abajo y haz clic en Guardar configuración para reintentar.",
@@ -1988,13 +2006,13 @@
       "saveFailed": "Error al guardar la configuración",
       "savedButRegistrationFailed": "Guardado, pero Meta no pudo registrar el número: {error}",
       "savedRegistrationSkipped": "Credenciales guardadas y verificadas. El registro de entrada se omitió (sin PIN); revisa el estado de registro abajo.",
-      "liveWithName": "Activo: {name} ya puede recibir eventos.",
-      "connectedGeneric": "WhatsApp conectado. Los eventos empezarán a llegar en menos de un minuto.",
+      "liveWithName": "Número de WhatsApp registrado para {name}.",
+      "connectedGeneric": "Número de WhatsApp registrado.",
       "connectedTo": "Conectado a {name}",
       "apiConnectionOk": "Conexión con la API exitosa",
       "apiConnectionFailed": "Error de conexión con la API",
       "connectionTestFailed": "La prueba de conexión falló. Revisa la red e inténtalo de nuevo.",
-      "fullyWired": "El número está completamente conectado: Meta está entregando eventos.",
+      "fullyWired": "Meta confirmó el registro del número y la suscripción de la app.",
       "notFullyRegistered": "El número no está completamente registrado. Revisa abajo qué paso falló.",
       "verifyEndpointUnreachable": "No se pudo acceder al endpoint de verificación.",
       "resetConfirm": "Esto eliminará la configuración actual de WhatsApp para que puedas ingresarla de nuevo. ¿Continuar?",
@@ -2039,7 +2057,7 @@
       "phoneNumberIdNotNumeric": "El Phone Number ID debe contener solo dígitos. Copia el id numérico desde Meta → WhatsApp → Configuración de la API, no el número de teléfono en sí.",
       "wabaIdNotNumeric": "El ID de la cuenta de WhatsApp Business debe contener solo dígitos. Cópialo desde Meta → WhatsApp → Configuración de la API.",
       "wabaSubscribed": "La cuenta de WhatsApp Business está suscrita a esta app: los webhooks entrantes pueden entregarse.",
-      "wabaNotSubscribed": "La cuenta de WhatsApp Business no está suscrita a esta app, así que Meta no entregará webhooks entrantes. Vuelve a ingresar el token de acceso y guarda de nuevo para suscribirla."
+      "wabaNotSubscribed": "Esta cuenta de WhatsApp no está suscrita a la app de Meta que usa AiBA. Suscríbela para recibir respuestas y actualizaciones de entrega."
     },
     "sections": {
       "overview": "Resumen",
@@ -3017,7 +3035,7 @@
       "noConfigShort": "Aún no hay ninguna configuración de WhatsApp guardada.",
       "tokenUndecryptable": "No se puede descifrar el token de acceso guardado; probablemente cambió ENCRYPTION_KEY. Vuelve a ingresar el token para repararlo.",
       "phoneCheckFailed": "Falló la verificación de los datos del número: {message}",
-      "wabaNoApps": "La WABA no tiene apps suscritas. Vuelve a guardar la configuración para suscribirla.",
+      "wabaNoApps": "Suscribe la cuenta de WhatsApp a la app de Meta configurada para AiBA.",
       "wabaCheckFailed": "Falló la verificación de la suscripción de la WABA: {message}",
       "noWabaId": "No hay ningún WABA ID registrado; los webhooks no se pueden conectar sin él. Agrégalo en el formulario y vuelve a guardar."
     },

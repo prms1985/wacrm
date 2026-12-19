@@ -36,6 +36,14 @@ describe("newTempMessageId", () => {
 });
 
 describe("applyRealtimeInsert", () => {
+  it("places a delayed broadcast before the customer's reply", () => {
+    const reply = msg("reply", { sender_type: "customer" });
+    const broadcast = msg("broadcast", {
+      sender_type: "bot", content_type: "template", created_at: "2026-05-18T09:59:00Z",
+    });
+    expect(applyRealtimeInsert([reply], broadcast)).toEqual([broadcast, reply]);
+  });
+
   it("replaces only the pending temp that matches the inserted row", () => {
     const prev = [
       msg("temp-1", { content_text: "hello", status: "sending" }),

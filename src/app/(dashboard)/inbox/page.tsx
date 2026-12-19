@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { createClient } from "@/lib/supabase/client";
 import {
+  applyMessagePreview,
   CONVERSATION_SELECT,
   normalizeConversation,
 } from "@/lib/inbox/conversations";
@@ -14,7 +15,6 @@ import { ConversationList } from "@/components/inbox/conversation-list";
 import { parseInboxFilter } from "@/lib/inbox/inbox-filters";
 import { MessageThread } from "@/components/inbox/message-thread";
 import { ContactSidebar } from "@/components/inbox/contact-sidebar";
-import { toast } from "sonner";
 import { WifiOff } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -174,6 +174,7 @@ function InboxPageInner() {
         }
         return [fetched, ...prev];
       });
+      return fetched;
     } finally {
       hydratingConvIdsRef.current.delete(convId);
     }
@@ -229,19 +230,7 @@ function InboxPageInner() {
         // always read false here.
         if (knownConvIdsRef.current.has(newMsg.conversation_id)) {
           setConversations((prev) =>
-            prev.map((c) =>
-              c.id === newMsg.conversation_id
-                ? {
-                    ...c,
-                    last_message_text: newMsg.content_text ?? "",
-                    last_message_at: newMsg.created_at,
-                    unread_count:
-                      activeConversation?.id === newMsg.conversation_id
-                        ? 0
-                        : c.unread_count + 1,
-                  }
-                : c,
-            ),
+            applyMessagePreview(prev, newMsg, activeConversation?.id),
           );
         } else {
           // First time we're seeing this conv: the conv-INSERT event
@@ -412,8 +401,8 @@ function InboxPageInner() {
         // refetch. The thread would read "No messages yet" until a
         // full page reload rehydrated state from scratch.
         if (activeConversation?.id === deepLinkConvId) return;
-        const match = loaded.find((c) => c.id === deepLinkConvId);
-        if (match) {
+        const openLinkedChat = (match?: Conversation) => {
+          if (!match || autoSelectedForDeepLinkRef.current !== deepLinkConvId) return;
           setActiveConversation(match);
           setActiveContact(match.contact ?? null);
           setMessages([]);
@@ -428,10 +417,14 @@ function InboxPageInner() {
               ),
             );
           }
-        }
+        };
+        const match = loaded.find((c) => c.id === deepLinkConvId);
+        if (match) openLinkedChat(match);
+        // Older pipeline leads can fall outside the first Inbox page.
+        else void hydrateConversation(deepLinkConvId).then(openLinkedChat);
       }
     },
-    [deepLinkConvId, activeConversation?.id]
+    [deepLinkConvId, activeConversation?.id, hydrateConversation]
   );
 
   const handleSelectConversation = useCallback(

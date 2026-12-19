@@ -171,9 +171,10 @@ If the server cannot reach `graph.facebook.com` at all:
 
 ## Credentials valid, but no messages arrive
 
-1. Click **Test API Connection**. If it says *"The WhatsApp Business
-   Account is not subscribed to this app"*, re-enter the token and save
-   again — the save subscribes the WABA.
+1. Click **Test API Connection**. If the app subscription is missing,
+   check that the account is subscribed to the Meta app configured in
+   `META_APP_ID`. Sending can work with a token issued for a different app.
+   Saving that same token again subscribes the app that issued it.
 2. Check the *Registration status* banner. *Not registered* means
    `/register` never succeeded for this number; enter the two-step PIN
    and save.

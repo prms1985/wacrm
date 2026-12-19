@@ -106,6 +106,7 @@ interface BroadcastApiResult {
   phone: string;
   status: 'sent' | 'failed';
   whatsapp_message_id?: string;
+  sent_at?: string;
   error?: string;
 }
 
@@ -544,7 +545,7 @@ export function useBroadcastSending(): UseBroadcastSendingReturn {
                 .from('broadcast_recipients')
                 .update({
                   status: 'sent',
-                  sent_at: new Date().toISOString(),
+                  sent_at: result.sent_at ?? new Date().toISOString(),
                   whatsapp_message_id: result.whatsapp_message_id ?? null,
                   error_message: null,
                 })

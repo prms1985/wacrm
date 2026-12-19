@@ -3,6 +3,7 @@ import { credentialStore } from '@/lib/managed/credentials';
 import { NextResponse } from 'next/server';
 import { toErrorResponse } from '@/lib/auth/account';
 import { sendTemplateMessage } from '@/lib/whatsapp/meta-api';
+import { recordBroadcastMessage } from '@/lib/whatsapp/broadcast-inbox';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import type { SendTimeParams } from '@/lib/whatsapp/template-send-builder';
 import { resolveTemplateRow } from '@/lib/whatsapp/template-body';
@@ -25,6 +26,7 @@ interface BroadcastResult {
   phone: string;
   status: 'sent' | 'failed';
   whatsapp_message_id?: string;
+  sent_at?: string;
   error?: string;
 }
 
@@ -65,18 +67,7 @@ interface NewRecipient {
 
 export async function POST(request: Request) {
   try {
-    // Requires the 'agent' role — `canSendMessages` in lib/auth/roles is
-    // explicit that running broadcasts is a write operation and that
-    // viewers are read-only.
-    //
-    // This endpoint writes NOTHING to the database: it reads the config
-    // and template, then calls Meta directly. So unlike the rest of the
-    // app there was no RLS policy backstopping a missing role check —
-    // resolving `account_id` straight off the profile (which only needs
-    // 'viewer') was the ONLY gate, and it let a viewer blast a template
-    // to arbitrary phone numbers from the account's WhatsApp number.
-    // Nothing about that is recoverable after the fact, so the check has
-    // to happen here.
+    // Authorize before accessing credentials or sending to Meta.
     const { supabase, accountId, userId } = await requireManagedPermission(
       'broadcast.send',
       'agent'
@@ -127,7 +118,8 @@ export async function POST(request: Request) {
       );
     }
 
-    const { data: config, error: configError } = await credentialStore()
+    const admin = credentialStore();
+    const { data: config, error: configError } = await admin
       .from('whatsapp_config')
       .select('*')
       .eq('account_id', accountId)
@@ -166,6 +158,7 @@ export async function POST(request: Request) {
     const templateRow = resolvedTemplate.row;
 
     const results: BroadcastResult[] = [];
+    const inboxWrites: Promise<unknown>[] = [];
     let sentCount = 0;
     let failedCount = 0;
 
@@ -216,10 +209,26 @@ export async function POST(request: Request) {
       }
 
       if (sentMessageId) {
+        const sentAt = new Date().toISOString();
+        inboxWrites.push(
+          recordBroadcastMessage(admin, {
+            accountId,
+            auditUserId: userId,
+            recipient: { phone: `+${sanitized}` },
+            templateName: template_name,
+            templateRow,
+            params: recipient.params ?? [],
+            messageParams: recipient.messageParams,
+            whatsappMessageId: sentMessageId,
+            sentAt,
+          })
+        );
+        if (inboxWrites.length >= 10) await Promise.all(inboxWrites.splice(0));
         results.push({
           phone: recipient.phone,
           status: 'sent',
           whatsapp_message_id: sentMessageId,
+          sent_at: sentAt,
         });
         sentCount++;
       } else {
@@ -236,6 +245,7 @@ export async function POST(request: Request) {
       }
     }
 
+    await Promise.all(inboxWrites);
     return NextResponse.json({
       success: true,
       total: recipients.length,

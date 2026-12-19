@@ -1,4 +1,37 @@
-import type { Conversation, Contact, Tag } from "@/types";
+import type { Conversation, Contact, Message, Tag } from "@/types";
+
+/** A delayed send or historical insert must not displace a newer reply. */
+export function applyMessagePreview(
+  conversations: Conversation[],
+  message: Message,
+  activeId?: string,
+): Conversation[] {
+  const index = conversations.findIndex((c) => c.id === message.conversation_id);
+  if (index < 0) return conversations;
+  const current = conversations[index];
+  const sentAt = Date.parse(message.created_at);
+  if (current.last_message_at && Date.parse(current.last_message_at) >= sentAt) {
+    return conversations;
+  }
+  const updated = {
+    ...current,
+    last_message_text:
+      message.content_text ||
+      (message.template_name ? `[template:${message.template_name}]` : ""),
+    last_message_at: message.created_at,
+    unread_count:
+      current.id === activeId
+        ? 0
+        : current.unread_count + (message.sender_type === "customer" ? 1 : 0),
+  };
+  const next = conversations.slice();
+  next.splice(index, 1);
+  const position = next.findIndex(
+    (c) => !c.last_message_at || Date.parse(c.last_message_at) < sentAt,
+  );
+  next.splice(position === -1 ? next.length : position, 0, updated);
+  return next;
+}
 
 /**
  * Conversation select that embeds the contact plus its tags, so the Inbox

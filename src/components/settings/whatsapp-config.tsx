@@ -154,7 +154,7 @@ export function WhatsAppConfig() {
       : '';
 
   const fetchConfig = useCallback(
-    async (acctId: string) => {
+    async () => {
       setLoading(true);
       try {
         const response = await fetch('/api/whatsapp/config/metadata', {
@@ -257,14 +257,14 @@ export function WhatsAppConfig() {
     // for the first render window and bail without ever retrying
     // once the profile arrives.
     if (authLoading || profileLoading) return;
-    if (!user || !accountId) {
+    if (!user?.id || !accountId) {
       loadedAccountIdRef.current = null;
       setLoading(false);
       return;
     }
     if (loadedAccountIdRef.current === accountId) return;
     loadedAccountIdRef.current = accountId;
-    fetchConfig(accountId);
+    fetchConfig();
   }, [authLoading, profileLoading, user?.id, accountId, fetchConfig]);
 
   async function handleToggleMirrorMedia(next: boolean) {
@@ -369,7 +369,7 @@ export function WhatsAppConfig() {
       setSaveFailure(null);
 
       // The route now returns a structured outcome:
-      //   * registered=true   → number is live, events will flow
+      //   * registered=true   → phone registered, app subscription checked separately
       //   * registered=false  → credentials saved but /register
       //                         failed; UI shows the specific error
       //                         and a retry path. registration_error
@@ -404,7 +404,7 @@ export function WhatsAppConfig() {
         setPin('');
       }
 
-      if (accountId) await fetchConfig(accountId);
+      if (accountId) await fetchConfig();
     } catch (err) {
       console.error('Save error:', err);
       toast.error(t('saveFailed'));
@@ -425,6 +425,10 @@ export function WhatsAppConfig() {
         setStatusMessage('');
         setStatusMeta(null);
         setWabaSubscription(payload.waba_subscription ?? null);
+        if (payload.waba_subscription?.subscribed === false) {
+          toast.warning(t('wabaNotSubscribed'), { duration: 10000 });
+          return;
+        }
         toast.success(
           payload.phone_info?.verified_name
             ? t('connectedTo', { name: payload.phone_info.verified_name })
@@ -462,14 +466,16 @@ export function WhatsAppConfig() {
       const res = await fetch('/api/whatsapp/config/verify-registration', {
         method: 'GET',
       });
+      if (!res.ok) throw new Error('Could not verify registration');
       const data = (await res.json()) as RegistrationProbe;
+      // Refresh first because fetchConfig clears the previous probe.
+      if (accountId) await fetchConfig();
       setRegistrationProbe(data);
       if (data.live) {
         toast.success(t('fullyWired'));
       } else {
         toast.error(t('notFullyRegistered'), { duration: 8000 });
       }
-      if (accountId) await fetchConfig(accountId);
     } catch (err) {
       console.error('verify-registration failed:', err);
       toast.error(t('verifyEndpointUnreachable'));
@@ -577,7 +583,7 @@ export function WhatsAppConfig() {
           {canEditSettings && accountId && (
             <WhatsAppCoexistence
               key={accountId}
-              onConnected={() => fetchConfig(accountId)}
+              onConnected={fetchConfig}
             />
           )}
           {/* Corrupted-token reset banner */}

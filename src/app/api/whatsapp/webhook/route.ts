@@ -364,8 +364,9 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
         }
       }
 
-      // Handle incoming messages
-      if (!value.messages || !value.contacts) continue
+      // A button reply can identify its sender on the message itself.
+      // Optional contact profile data should not gate the inbox insert.
+      if (!value.messages?.length) continue
 
       const phoneNumberId = value.metadata.phone_number_id
 
@@ -410,7 +411,7 @@ async function processWebhook(body: { entry?: WhatsAppWebhookEntry[] }) {
 
       for (let i = 0; i < value.messages.length; i++) {
         const message = value.messages[i]
-        const contact = value.contacts[i] || value.contacts[0]
+        const contact = value.contacts?.[i] || value.contacts?.[0]
 
         await processMessage(
           message,
@@ -920,6 +921,19 @@ async function processMessage(
         interactive_reply_id: interactiveReplyId ?? undefined,
       },
     }).catch((err) => console.error('[automations] dispatch failed:', err))
+  }
+
+  // Give create_deal automations first choice of stage, value and title.
+  // A pipeline failure must not interrupt AI replies or public webhooks.
+  // The board retries unprocessed conversations when it opens.
+  try {
+    const { error } = await supabaseAdmin().rpc('sync_pipeline_replies', {
+      p_account_id: accountId,
+      p_conversation_id: conversation.id,
+    })
+    if (error) throw error
+  } catch (error) {
+    console.error('[webhook] Failed to sync pipeline reply:', error)
   }
 
   // AI auto-reply. Runs only for plain-text inbound the deterministic

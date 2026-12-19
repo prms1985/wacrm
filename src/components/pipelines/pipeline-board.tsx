@@ -17,10 +17,11 @@ import {
 import type { Deal, PipelineStage } from "@/types";
 import { DealCard } from "./deal-card";
 import { Button } from "@/components/ui/button";
-import { Plus } from "lucide-react";
+import { ClockAlert, Plus } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { formatCurrency } from "@/lib/currency";
 import { useTranslations } from "next-intl";
+import { groupFollowUps, type BoardDeal, type FollowUpFilter } from "@/lib/pipelines/follow-ups";
 
 interface PipelineBoardProps {
   stages: PipelineStage[];
@@ -38,6 +39,10 @@ export function PipelineBoard({
   onEditDeal,
 }: PipelineBoardProps) {
   const { defaultCurrency } = useAuth();
+  const t = useTranslations("Pipelines.board");
+  const [filter, setFilter] = useState<FollowUpFilter>("all");
+  const groups = useMemo(() => groupFollowUps(deals), [deals]);
+  const visibleDeals = groups[filter];
   const [activeDealId, setActiveDealId] = useState<string | null>(null);
 
   const sortedStages = useMemo(
@@ -46,14 +51,14 @@ export function PipelineBoard({
   );
 
   const dealsByStage = useMemo(() => {
-    const map = new Map<string, Deal[]>();
+    const map = new Map<string, BoardDeal[]>();
     for (const stage of sortedStages) map.set(stage.id, []);
-    for (const deal of deals) {
+    for (const deal of visibleDeals) {
       const bucket = map.get(deal.stage_id);
       if (bucket) bucket.push(deal);
     }
     return map;
-  }, [sortedStages, deals]);
+  }, [sortedStages, visibleDeals]);
 
   const sensors = useSensors(
     // 5px activation distance avoids clicks being interpreted as drags.
@@ -64,7 +69,7 @@ export function PipelineBoard({
   );
 
   const activeDeal = activeDealId
-    ? deals.find((d) => d.id === activeDealId) ?? null
+    ? visibleDeals.find((d) => d.id === activeDealId) ?? null
     : null;
 
   function handleDragStart(event: DragStartEvent) {
@@ -97,6 +102,28 @@ export function PipelineBoard({
       onDragEnd={handleDragEnd}
       onDragCancel={handleDragCancel}
     >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-1 rounded-lg border border-border bg-card/60 p-1">
+          {(["all", "leads", "missed"] as const).map((key) => (
+            <button
+              type="button"
+              key={key}
+              aria-pressed={filter === key}
+              onClick={() => setFilter(key)}
+              className="inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-xs font-medium text-muted-foreground transition-colors hover:bg-muted hover:text-foreground aria-pressed:bg-primary/15 aria-pressed:text-foreground"
+            >
+              {key === "missed" && <ClockAlert className="size-3.5 text-status-serious" />}
+              {t(key)}
+              <span className={key === "missed" && groups.missed.length
+                ? "rounded-full bg-status-serious/15 px-1.5 text-status-serious"
+                : "rounded-full bg-muted px-1.5 tabular-nums"}>
+                {groups[key].length}
+              </span>
+            </button>
+          ))}
+        </div>
+        <p className="text-xs text-muted-foreground">{t("missedHint")}</p>
+      </div>
       {/* snap-x + snap-mandatory on mobile so swipes land the next
           stage cleanly at the viewport edge instead of mid-column.
           Disabled on lg+ where snapping would interfere with the
@@ -195,7 +222,7 @@ function StageColumn({
   onEditDeal,
 }: {
   stage: PipelineStage;
-  deals: Deal[];
+  deals: BoardDeal[];
   totalValue: number;
   currency: string;
   onAddDeal: (stageId: string) => void;
@@ -271,7 +298,7 @@ function DraggableDealCard({
   stage,
   onEdit,
 }: {
-  deal: Deal;
+  deal: BoardDeal;
   stage: PipelineStage;
   onEdit: (deal: Deal) => void;
 }) {

@@ -15,6 +15,7 @@ import type {
   Conversation,
   Deal,
   DealStatus,
+  FollowUpReason,
   PipelineStage,
   Profile,
 } from "@/types";
@@ -59,6 +60,7 @@ export function DealForm({
   onSaved,
 }: DealFormProps) {
   const t = useTranslations("Pipelines.form");
+  const reasons = useTranslations("Pipelines.reasons");
   const supabase = createClient();
   const { accountId, defaultCurrency } = useAuth();
 
@@ -70,6 +72,7 @@ export function DealForm({
   const [assignedTo, setAssignedTo] = useState("");
   const [expectedCloseDate, setExpectedCloseDate] = useState("");
   const [notes, setNotes] = useState("");
+  const [followUp, setFollowUp] = useState<FollowUpReason | "">("");
 
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [contactSearch, setContactSearch] = useState("");
@@ -93,6 +96,7 @@ export function DealForm({
     setConfirmDelete(false);
     setContactSearch("");
     setPickedContact(deal?.contact ?? null);
+    setFollowUp(deal?.follow_up_reason ?? "");
     if (deal) {
       setTitle(deal.title);
       setValue(String(deal.value ?? ""));
@@ -202,9 +206,15 @@ export function DealForm({
     };
 
     if (deal) {
+      const changedContact = contactId !== deal.contact_id;
+      const reason = changedContact ? null : followUp || null;
       const { error } = await supabase
         .from("deals")
-        .update(payload)
+        .update({
+          ...payload,
+          ...(changedContact && { conversation_id: null }),
+          ...(reason !== (deal.follow_up_reason ?? null) && { follow_up_reason: reason }),
+        })
         .eq("id", deal.id);
       if (error) {
         toast.error(t("toastFailedSave"));
@@ -326,9 +336,9 @@ export function DealForm({
                 ))}
               </select>
 
-              {linkedConversation && (
+              {linkedConversation?.contact_id === contactId && (
                 <Link
-                  href="/inbox"
+                  href={`/inbox?c=${linkedConversation.id}`}
                   className="mt-1 inline-flex items-center gap-1.5 self-start rounded-md bg-primary/10 px-2 py-1 text-xs text-primary hover:bg-primary/20"
                 >
                   <MessageSquare className="h-3 w-3" />
@@ -336,6 +346,27 @@ export function DealForm({
                 </Link>
               )}
             </div>
+
+            {deal?.pipeline_reply && contactId === deal.contact_id && (
+              <div className="grid gap-2">
+                <Label htmlFor="follow-up" className="text-muted-foreground">{t("followUp")}</Label>
+                {deal.pipeline_reply.intent === "declined" ? (
+                  <p className="text-sm text-muted-foreground">{reasons("declined")}</p>
+                ) : (
+                  <select
+                    id="follow-up"
+                    className="h-9 w-full rounded-lg border border-border bg-muted px-2.5 text-sm text-foreground"
+                    value={followUp}
+                    onChange={(e) => setFollowUp(e.target.value as FollowUpReason | "")}
+                  >
+                    <option value="">{t("automatic")}</option>
+                    {(["lead", "price", "follow_up", "no_response", "other", "declined"] as const).map((key) => (
+                      <option value={key} key={key}>{reasons(key)}</option>
+                    ))}
+                  </select>
+                )}
+              </div>
+            )}
 
             <div className="grid grid-cols-[1fr_110px] gap-3">
               <div className="grid gap-2">

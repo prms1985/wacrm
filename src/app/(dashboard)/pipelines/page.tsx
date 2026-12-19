@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useRef, useCallback } from "react";
 import { createClient } from "@/lib/supabase/client";
+import { fetchAllPages } from "@/lib/supabase/paged-query";
 import type { Pipeline, PipelineStage, Deal } from "@/types";
 import { PipelineBoard } from "@/components/pipelines/pipeline-board";
 import { PipelineSettings } from "@/components/pipelines/pipeline-settings";
@@ -59,6 +60,7 @@ export default function PipelinesPage() {
   const [selectedPipelineId, setSelectedPipelineId] = useState<string>("");
   const [stages, setStages] = useState<PipelineStage[]>([]);
   const [deals, setDeals] = useState<Deal[]>([]);
+  const [replySyncFailed, setReplySyncFailed] = useState(false);
   const [loading, setLoading] = useState(true);
 
   // Dialog / sheet state
@@ -77,16 +79,19 @@ export default function PipelinesPage() {
   const seedAttempted = useRef(false);
 
   const loadPipelines = useCallback(async () => {
+    if (!accountId) return [];
     const { data, error } = await supabase
       .from("pipelines")
       .select("*")
-      .order("created_at");
+      .eq("account_id", accountId)
+      .order("created_at")
+      .order("id");
     if (error) {
       console.error("Failed to load pipelines:", error.message);
       return [];
     }
     return data ?? [];
-  }, [supabase]);
+  }, [supabase, accountId]);
 
   const loadStages = useCallback(
     async (pipelineId: string) => {
@@ -100,17 +105,38 @@ export default function PipelinesPage() {
     [supabase],
   );
 
-  const loadDeals = useCallback(
-    async (pipelineId: string) => {
-      const { data } = await supabase
-        .from("deals")
-        .select("*, contact:contacts(*), assignee:profiles!deals_assigned_to_fkey(*)")
-        .eq("pipeline_id", pipelineId)
-        .order("created_at", { ascending: false });
-      return (data ?? []) as Deal[];
-    },
-    [supabase],
-  );
+  const dealRequest = useRef<symbol | null>(null);
+  const refreshDeals = useCallback(async () => {
+    if (!accountId || !selectedPipelineId) return;
+    const request = Symbol();
+    dealRequest.current = request;
+    const fields = "*, contact:contacts(*), assignee:profiles!deals_assigned_to_fkey(*)";
+    const query = (withReplies: boolean) =>
+      fetchAllPages<Deal>((from, to) =>
+        supabase
+          .from("deals")
+          .select(withReplies ? `${fields}, pipeline_reply` : fields)
+          .eq("account_id", accountId)
+          .eq("pipeline_id", selectedPipelineId)
+          .order("created_at", { ascending: false })
+          .order("id")
+          .range(from, to)
+          .overrideTypes<Deal[], { merge: false }>(),
+      );
+    try {
+      // Keep existing deals available while a self-hosted installation
+      // upgrades to migration 069.
+      const rows = await query(true).catch((error) => {
+        if (!error.message.includes("pipeline_reply")) throw error;
+        if (request === dealRequest.current) setReplySyncFailed(true);
+        return query(false);
+      });
+      if (request === dealRequest.current) setDeals(rows);
+    } catch (error) {
+      console.error("Failed to load deals:", error);
+      if (request === dealRequest.current) toast.error(t("toastFailedLoadDeals"));
+    }
+  }, [accountId, selectedPipelineId, supabase, t]);
 
   const seedDefaultPipeline = useCallback(async (): Promise<Pipeline | null> => {
     const {
@@ -150,17 +176,28 @@ export default function PipelinesPage() {
       setLoading(true);
       let list = await loadPipelines();
 
-      if (list.length === 0 && accountId && !seedAttempted.current) {
+      if (cancelled) return;
+      if (list.length === 0 && accountId && canEditSettings && !seedAttempted.current) {
         seedAttempted.current = true;
         const seeded = await seedDefaultPipeline();
         if (seeded) list = await loadPipelines();
       }
 
+      // Catch replies that arrived before setup or while the webhook's
+      // pipeline write was unavailable. Viewers never trigger writes.
+      if (!cancelled && list.length && accountId && canCreateDeals) {
+        const { error } = await supabase.rpc("sync_pipeline_replies", {
+          p_account_id: accountId,
+        });
+        if (error) console.error("Failed to sync pipeline replies:", error);
+        if (!cancelled) setReplySyncFailed(!!error);
+      }
       if (cancelled) return;
       setPipelines(list);
       if (list.length > 0) {
+        const sales = list.find((p) => p.name === t("defaultPipelineName")) ?? list[0];
         setSelectedPipelineId((prev) =>
-          prev && list.some((p) => p.id === prev) ? prev : list[0].id,
+          prev && list.some((p) => p.id === prev) ? prev : sales.id,
         );
       } else {
         setSelectedPipelineId("");
@@ -170,7 +207,7 @@ export default function PipelinesPage() {
     return () => {
       cancelled = true;
     };
-  }, [loadPipelines, seedDefaultPipeline, accountId]);
+  }, [loadPipelines, seedDefaultPipeline, accountId, canCreateDeals, canEditSettings, supabase, t]);
 
   // Load stages + deals whenever selected pipeline changes.
   // Clearing on no-selection is a legitimate sync with URL/prop
@@ -180,24 +217,54 @@ export default function PipelinesPage() {
     if (!selectedPipelineId) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setStages([]);
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setDeals([]);
       return;
     }
     let cancelled = false;
-    (async () => {
-      const [s, d] = await Promise.all([
-        loadStages(selectedPipelineId),
-        loadDeals(selectedPipelineId),
-      ]);
-      if (cancelled) return;
-      setStages(s);
-      setDeals(d);
-    })();
+    void loadStages(selectedPipelineId).then((rows) => {
+      if (!cancelled) setStages(rows);
+    });
     return () => {
       cancelled = true;
     };
-  }, [selectedPipelineId, loadStages, loadDeals]);
+  }, [selectedPipelineId, loadStages]);
+
+  useEffect(() => {
+    if (!accountId || !selectedPipelineId) return;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let cancelled = false;
+    const schedule = () => {
+      if (cancelled || timer || document.hidden) return;
+      timer = setTimeout(() => {
+        timer = undefined;
+        void refreshDeals();
+      }, 500);
+    };
+    // New deals and replies to existing deals arrive on different tables.
+    // Refetch only deals so editing a card never resets the form's stages.
+    const channel = supabase
+      .channel(`pipeline:${selectedPipelineId}`)
+      .on("postgres_changes", {
+        event: "*", schema: "public", table: "deals", filter: `pipeline_id=eq.${selectedPipelineId}`,
+      }, schedule)
+      .on("postgres_changes", {
+        event: "UPDATE", schema: "public", table: "conversations", filter: `account_id=eq.${accountId}`,
+      }, ({ new: row }) => {
+        if (row.last_inbound_at) schedule();
+      })
+      .subscribe((status) => {
+        if (status === "SUBSCRIBED") schedule();
+      });
+    void refreshDeals();
+    document.addEventListener("visibilitychange", schedule);
+    return () => {
+      cancelled = true;
+      dealRequest.current = null;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", schedule);
+      void supabase.removeChannel(channel);
+    };
+  }, [accountId, selectedPipelineId, supabase, refreshDeals]);
 
   const refreshPipelines = useCallback(async () => {
     const list = await loadPipelines();
@@ -212,14 +279,10 @@ export default function PipelinesPage() {
     setStages(await loadStages(selectedPipelineId));
   }, [loadStages, selectedPipelineId]);
 
-  const refreshDeals = useCallback(async () => {
-    if (!selectedPipelineId) return;
-    setDeals(await loadDeals(selectedPipelineId));
-  }, [loadDeals, selectedPipelineId]);
-
   const handleDealMoved = useCallback(
     async (dealId: string, newStageId: string) => {
       // Optimistic update — board already animated; just persist.
+      dealRequest.current = null;
       setDeals((prev) =>
         prev.map((d) => (d.id === dealId ? { ...d, stage_id: newStageId } : d)),
       );
@@ -415,8 +478,14 @@ export default function PipelinesPage() {
         </div>
       ) : (
         <>
+          {replySyncFailed && (
+            <p role="alert" className="rounded-lg border border-status-serious/40 p-3 text-sm text-status-serious">
+              {t("replySyncFailed")}
+            </p>
+          )}
           <PipelineAnalytics stages={stages} deals={deals} />
           <PipelineBoard
+            key={selectedPipelineId}
             stages={stages}
             deals={deals}
             onDealMoved={handleDealMoved}

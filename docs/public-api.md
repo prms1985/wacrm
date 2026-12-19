@@ -239,6 +239,11 @@ Launch a template broadcast to a list of recipients. Scope:
 immediately and the sends fan out in the background, so the call
 returns fast — poll `GET /api/v1/broadcasts/{id}` for progress.
 
+When Meta accepts a send, the recipient's conversation shows an outbound
+template message with the WhatsApp message ID. Broadcasts use
+`sender_type: "bot"` so they leave the agent reply timer and unread count
+unchanged. A rejected send appears only in the campaign results.
+
 ```bash
 curl -X POST https://your-crm.example.com/api/v1/broadcasts \
   -H "Authorization: Bearer wacrm_live_xxx" \
@@ -377,10 +382,9 @@ const ok = crypto.timingSafeEqual(Buffer.from(expected), Buffer.from(v1));
 
 Delivery is **best-effort**: a single attempt per event with a short
 timeout, and **redirects are not followed**. `message.status_updated`
-covers messages wacrm stores (inbox + API sends), not broadcast-only
-sends, and — because providers re-send and re-order status callbacks —
-the same status may arrive more than once or out of order; **dedupe on
-`id` and don't assume ordering**. Each consecutive failure increments
+covers stored inbox messages, including API sends and broadcasts.
+The same status may arrive more than once or out of order.
+**Dedupe on `id` and don't assume ordering**. Each consecutive failure increments
 `failure_count`; after enough consecutive failures the endpoint is
 auto-disabled (`is_active: false`) — re-enable it with `PATCH` (which
 resets the counter). Durable retry-with-backoff (a delivery queue) is a

@@ -29,6 +29,7 @@
   },
   "packageManager": "npm@10.9.9",
   "scripts": {
+    "broadcast:restore-inbox": "node --env-file-if-exists=.env.local scripts/restore-broadcast-inbox.mjs",
     "managed:prepare-setup": "node scripts/prepare-managed-setup.mjs",
     "dev": "next dev",
     "build": "next build",
@@ -78,6 +79,7 @@
     "@types/react-dom": "^19",
     "eslint": "^9",
     "eslint-config-next": "16.3.8",
+    "jiti": "^2.7.0",
     "prettier": "^3.9.10",
     "prettier-plugin-tailwindcss": "^0.8.1",
     "tailwindcss": "^4",

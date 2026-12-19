@@ -115,6 +115,7 @@ export interface ResumePlan {
 
 interface RecipientRow {
   id: string;
+  contact_id: string;
   template_params: unknown;
   contact: { phone?: string | null } | { phone?: string | null }[] | null;
 }
@@ -144,7 +145,7 @@ export async function planBroadcastResume(
 ): Promise<ResumePlan> {
   const { data: broadcast, error: bcError } = await db
     .from('broadcasts')
-    .select('id, template_name, template_language')
+    .select('id, user_id, template_name, template_language')
     .eq('id', broadcastId)
     .eq('account_id', accountId)
     .maybeSingle();
@@ -171,8 +172,12 @@ export async function planBroadcastResume(
       error: recError,
     } = await db
       .from('broadcast_recipients')
-      .select('id, template_params, contact:contacts(phone)', { count: 'exact' })
+      .select('id, contact_id, template_params, contact:contacts(phone)', {
+        count: 'exact',
+      })
       .eq('broadcast_id', broadcastId)
+      // Keep the left join so deleted or foreign contacts are unsendable.
+      .eq('contact.account_id', accountId)
       .in('status', statuses)
       // Oldest first, so repeated capped passes chew through the backlog
       // in a stable order instead of re-picking the same slice.
@@ -253,6 +258,8 @@ export async function planBroadcastResume(
   }
 
   const plan: BroadcastPlan = {
+    accountId,
+    auditUserId: broadcast.user_id,
     broadcastId,
     templateName: broadcast.template_name,
     templateLanguage: resolvedTemplate.language,
@@ -261,6 +268,7 @@ export async function planBroadcastResume(
     templateRow: resolvedTemplate.row,
     planned: slice.map((row) => ({
       recipientRowId: row.id,
+      contactId: row.contact_id,
       phone: sanitizePhoneForMeta(contactPhone(row) ?? ''),
       params: Array.isArray(row.template_params)
         ? row.template_params.filter((p): p is string => typeof p === 'string')

@@ -774,6 +774,8 @@
       "creating": "Creating...",
       "createPipelineBtn": "Create Pipeline",
       "toastFailedLoadPipelines": "Failed to load pipelines",
+      "toastFailedLoadDeals": "Failed to load deals",
+      "replySyncFailed": "Couldn’t sync customer replies. Check that database migration 069 is installed, then reload the board.",
       "toastFailedMoveDeal": "Failed to move deal",
       "toastFailedCreatePipeline": "Failed to create pipeline",
       "toastPipelineCreated": "Pipeline created",
@@ -788,10 +790,24 @@
       }
     },
     "board": {
+      "all": "All deals",
+      "leads": "Leads",
+      "missed": "Missed customers",
+      "missedHint": "Open a deal to mark a missed follow-up or record a price objection.",
       "dropDealHere": "Drop a deal here",
       "addDeal": "Add Deal"
     },
+    "reasons": {
+      "lead": "Lead",
+      "price": "Missed · Price",
+      "follow_up": "Missed · Follow-up gap",
+      "no_response": "Missed · No response",
+      "other": "Missed · Other",
+      "declined": "Not interested · No follow-up"
+    },
     "card": {
+      "openChat": "Open chat",
+      "unassigned": "Unassigned",
       "noContact": "No contact",
       "won": "Won",
       "lost": "Lost"
@@ -804,7 +820,9 @@
       "contact": "Contact",
       "selectContact": "Select a contact",
       "searchContacts": "Search contacts by name or phone",
-      "linkToConversation": "Link to Conversation",
+      "linkToConversation": "Open conversation",
+      "followUp": "Sales follow-up",
+      "automatic": "Automatic · based on customer replies",
       "value": "Value",
       "currency": "Currency",
       "expectedCloseDate": "Expected Close Date",
@@ -1946,10 +1964,10 @@
       "notConnected": "Not Connected",
       "connectedDesc": "Your access token authenticates with Meta. See Registration status below for whether webhooks are actually wired.",
       "notConnectedDesc": "Configure your Meta API credentials below to connect your WhatsApp Business account.",
-      "registered": "Registered — Meta will deliver events to AiBA",
+      "registered": "Phone number registered",
       "notRegistered": "Not registered — Meta will not deliver events",
       "verifyWithMeta": "Verify with Meta",
-      "subscribedSince": "Subscribed since {date}. Click Verify with Meta if events stop arriving.",
+      "subscribedSince": "Registered on {date}. Use Verify with Meta to check the app subscription.",
       "unknownDate": "unknown",
       "lastAttemptFailed": "Last attempt failed with: ",
       "retryHint": "Enter (or correct) the 2-step PIN below and click Save Configuration to retry.",
@@ -1988,13 +2006,13 @@
       "saveFailed": "Failed to save configuration",
       "savedButRegistrationFailed": "Saved, but Meta couldn't register the number: {error}",
       "savedRegistrationSkipped": "Credentials saved and verified. Inbound registration was skipped (no PIN) — see Registration status below.",
-      "liveWithName": "Live — {name} can now receive events.",
-      "connectedGeneric": "WhatsApp connected. Events will start flowing within a minute.",
+      "liveWithName": "WhatsApp number registered for {name}.",
+      "connectedGeneric": "WhatsApp number registered.",
       "connectedTo": "Connected to {name}",
       "apiConnectionOk": "API connection successful",
       "apiConnectionFailed": "API connection failed",
       "connectionTestFailed": "Connection test failed. Check network and try again.",
-      "fullyWired": "Number is fully wired — Meta is delivering events.",
+      "fullyWired": "Meta confirmed the number registration and app subscription.",
       "notFullyRegistered": "Number is not fully registered. See the checks below for which step failed.",
       "verifyEndpointUnreachable": "Could not reach the verification endpoint.",
       "resetConfirm": "This will delete the current WhatsApp config so you can re-enter it. Continue?",
@@ -2039,7 +2057,7 @@
       "phoneNumberIdNotNumeric": "Phone Number ID must contain only digits. Copy the numeric id from Meta → WhatsApp → API Setup, not the phone number itself.",
       "wabaIdNotNumeric": "WhatsApp Business Account ID must contain only digits. Copy it from Meta → WhatsApp → API Setup.",
       "wabaSubscribed": "The WhatsApp Business Account is subscribed to this app — inbound webhooks can be delivered.",
-      "wabaNotSubscribed": "The WhatsApp Business Account is not subscribed to this app, so Meta will not deliver inbound webhooks. Re-enter the access token and save again to subscribe it."
+      "wabaNotSubscribed": "This WhatsApp account is missing a subscription to the Meta app used by AiBA. Subscribe that app to receive customer replies and delivery updates."
     },
     "sections": {
       "overview": "Overview",
@@ -3017,7 +3035,7 @@
       "noConfigShort": "No WhatsApp configuration saved yet.",
       "tokenUndecryptable": "Stored access token can't be decrypted — likely ENCRYPTION_KEY changed. Re-enter the token to repair.",
       "phoneCheckFailed": "Phone metadata check failed: {message}",
-      "wabaNoApps": "WABA has no subscribed apps. Re-save the configuration to subscribe.",
+      "wabaNoApps": "Subscribe the WhatsApp account to the Meta app configured for AiBA.",
       "wabaCheckFailed": "WABA subscription check failed: {message}",
       "noWabaId": "No WABA ID on file — webhooks can't be wired without it. Add it in the form and re-save."
     },

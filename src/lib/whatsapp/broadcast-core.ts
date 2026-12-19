@@ -19,6 +19,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 
 import { sendTemplateMessage } from '@/lib/whatsapp/meta-api';
+import { recordBroadcastMessage } from '@/lib/whatsapp/broadcast-inbox';
 import { decrypt } from '@/lib/whatsapp/encryption';
 import {
   parseInternationalPhone,
@@ -57,11 +58,14 @@ export interface CreateBroadcastParams {
 
 interface PlannedRecipient {
   recipientRowId: string;
+  contactId: string;
   phone: string;
   params: string[];
 }
 
 export interface BroadcastPlan {
+  accountId: string;
+  auditUserId: string;
   broadcastId: string;
   templateName: string;
   templateLanguage: string;
@@ -233,11 +237,18 @@ export async function createBroadcast(
   const planned: PlannedRecipient[] = createdRows.map(
     (row: { recipient_id: string; contact_id: string }) => {
       const r = byContact.get(row.contact_id)!;
-      return { recipientRowId: row.recipient_id, phone: r.phone, params: r.params };
+      return {
+        recipientRowId: row.recipient_id,
+        contactId: r.contactId,
+        phone: r.phone,
+        params: r.params,
+      };
     }
   );
 
   return {
+    accountId,
+    auditUserId,
     broadcastId,
     templateName,
     templateLanguage: resolvedTemplate.language,
@@ -267,6 +278,7 @@ export async function deliverBroadcast(
   db: SupabaseClient,
   plan: BroadcastPlan
 ): Promise<void> {
+  const inboxWrites: Promise<unknown>[] = [];
   for (const recipient of plan.planned) {
     const variants = phoneVariants(recipient.phone);
     let sentMessageId: string | null = null;
@@ -295,15 +307,29 @@ export async function deliverBroadcast(
     }
 
     if (sentMessageId) {
+      const sentAt = new Date().toISOString();
+      inboxWrites.push(
+        recordBroadcastMessage(db, {
+          accountId: plan.accountId,
+          auditUserId: plan.auditUserId,
+          recipient: { contactId: recipient.contactId },
+          templateName: plan.templateName,
+          templateRow: plan.templateRow,
+          params: recipient.params,
+          whatsappMessageId: sentMessageId,
+          sentAt,
+        })
+      );
       await db
         .from('broadcast_recipients')
         .update({
           status: 'sent',
-          sent_at: new Date().toISOString(),
+          sent_at: sentAt,
           whatsapp_message_id: sentMessageId,
           error_message: null,
         })
         .eq('id', recipient.recipientRowId);
+      if (inboxWrites.length >= 10) await Promise.all(inboxWrites.splice(0));
     } else {
       await db
         .from('broadcast_recipients')
@@ -315,6 +341,7 @@ export async function deliverBroadcast(
     }
   }
 
+  await Promise.all(inboxWrites);
   await finalizeBroadcastStatus(db, plan.broadcastId);
 }
 

@@ -774,6 +774,8 @@
       "creating": "만드는 중...",
       "createPipelineBtn": "파이프라인 만들기",
       "toastFailedLoadPipelines": "파이프라인을 불러오지 못했습니다",
+      "toastFailedLoadDeals": "딜을 불러오지 못했습니다",
+      "replySyncFailed": "고객 답장을 동기화하지 못했습니다. 데이터베이스 마이그레이션 069가 적용되었는지 확인한 후 보드를 다시 불러오세요.",
       "toastFailedMoveDeal": "딜을 이동하지 못했습니다",
       "toastFailedCreatePipeline": "파이프라인을 만들지 못했습니다",
       "toastPipelineCreated": "파이프라인이 생성되었습니다",
@@ -788,10 +790,24 @@
       }
     },
     "board": {
+      "all": "모든 딜",
+      "leads": "리드",
+      "missed": "놓친 고객",
+      "missedHint": "딜을 열어 후속 연락 누락이나 가격 문제를 기록하세요.",
       "dropDealHere": "여기에 딜을 놓으세요",
       "addDeal": "딜 추가"
     },
+    "reasons": {
+      "lead": "리드",
+      "price": "놓친 고객 · 가격",
+      "follow_up": "놓친 고객 · 후속 연락 누락",
+      "no_response": "놓친 고객 · 무응답",
+      "other": "놓친 고객 · 기타",
+      "declined": "관심 없음 · 연락 중단"
+    },
     "card": {
+      "openChat": "채팅 열기",
+      "unassigned": "미배정",
       "noContact": "연락처 없음",
       "won": "성사",
       "lost": "실패"
@@ -804,7 +820,9 @@
       "contact": "연락처",
       "selectContact": "연락처 선택",
       "searchContacts": "이름 또는 전화번호로 연락처 검색",
-      "linkToConversation": "대화에 연결",
+      "linkToConversation": "대화 열기",
+      "followUp": "영업 후속 조치",
+      "automatic": "고객 답장에 따라 자동 분류",
       "value": "금액",
       "currency": "통화",
       "expectedCloseDate": "예상 마감일",
@@ -1946,10 +1964,10 @@
       "notConnected": "연결되지 않음",
       "connectedDesc": "액세스 토큰으로 Meta 인증이 완료되었습니다. 웹훅이 실제로 연결되었는지는 아래 등록 상태를 확인하세요.",
       "notConnectedDesc": "아래에서 Meta API 자격 증명을 설정해 WhatsApp 비즈니스 계정을 연결하세요.",
-      "registered": "등록됨 — Meta가 AiBA으로 이벤트를 전달합니다",
+      "registered": "전화번호 등록 완료",
       "notRegistered": "등록되지 않음 — Meta가 이벤트를 전달하지 않습니다",
       "verifyWithMeta": "Meta로 확인",
-      "subscribedSince": "{date}부터 구독 중입니다. 이벤트가 더 이상 도착하지 않으면 Meta로 확인을 클릭하세요.",
+      "subscribedSince": "{date}에 등록되었습니다. Meta로 확인을 눌러 앱 구독 상태를 확인하세요.",
       "unknownDate": "알 수 없음",
       "lastAttemptFailed": "마지막 시도 실패 원인: ",
       "retryHint": "아래에 2단계 PIN을 입력(또는 수정)하고 설정 저장을 클릭해 다시 시도하세요.",
@@ -1988,13 +2006,13 @@
       "saveFailed": "설정을 저장하지 못했습니다",
       "savedButRegistrationFailed": "저장했지만 Meta가 번호를 등록하지 못했습니다: {error}",
       "savedRegistrationSkipped": "자격 증명이 저장되고 확인되었습니다. PIN이 없어 수신 등록은 생략되었습니다 — 아래 등록 상태를 확인하세요.",
-      "liveWithName": "실시간 — {name}이(가) 이제 이벤트를 받을 수 있습니다.",
-      "connectedGeneric": "WhatsApp이 연결되었습니다. 1분 안에 이벤트가 들어오기 시작합니다.",
+      "liveWithName": "{name}의 WhatsApp 번호가 등록되었습니다.",
+      "connectedGeneric": "WhatsApp 번호가 등록되었습니다.",
       "connectedTo": "{name}에 연결되었습니다",
       "apiConnectionOk": "API 연결에 성공했습니다",
       "apiConnectionFailed": "API 연결에 실패했습니다",
       "connectionTestFailed": "연결 테스트에 실패했습니다. 네트워크를 확인한 뒤 다시 시도하세요.",
-      "fullyWired": "번호가 완전히 연결되었습니다 — Meta가 이벤트를 전달하고 있습니다.",
+      "fullyWired": "Meta에서 번호 등록 및 앱 구독을 확인했습니다.",
       "notFullyRegistered": "번호가 완전히 등록되지 않았습니다. 어느 단계가 실패했는지 아래 점검 항목을 확인하세요.",
       "verifyEndpointUnreachable": "확인 엔드포인트에 연결할 수 없습니다.",
       "resetConfirm": "현재 WhatsApp 설정을 삭제하고 다시 입력할 수 있게 합니다. 계속할까요?",
@@ -2039,7 +2057,7 @@
       "phoneNumberIdNotNumeric": "전화번호 ID는 숫자만 포함해야 합니다. 전화번호가 아닌, Meta → WhatsApp → API 설정에 표시된 숫자 ID를 복사하세요.",
       "wabaIdNotNumeric": "WhatsApp 비즈니스 계정 ID는 숫자만 포함해야 합니다. Meta → WhatsApp → API 설정에서 복사하세요.",
       "wabaSubscribed": "WhatsApp 비즈니스 계정이 이 앱에 구독되어 있어 수신 웹훅을 받을 수 있습니다.",
-      "wabaNotSubscribed": "WhatsApp 비즈니스 계정이 이 앱에 구독되어 있지 않아 Meta가 수신 웹훅을 전달하지 않습니다. 액세스 토큰을 다시 입력하고 저장해 구독하세요."
+      "wabaNotSubscribed": "이 WhatsApp 계정은 AiBA에서 사용하는 Meta 앱을 구독하지 않았습니다. 고객 답장과 전송 상태 업데이트를 받으려면 이 앱을 구독하세요."
     },
     "sections": {
       "overview": "개요",
@@ -3017,7 +3035,7 @@
       "noConfigShort": "아직 저장된 WhatsApp 설정이 없습니다.",
       "tokenUndecryptable": "저장된 액세스 토큰을 복호화할 수 없습니다 — ENCRYPTION_KEY가 변경되었을 가능성이 높습니다. 토큰을 다시 입력해 복구하세요.",
       "phoneCheckFailed": "전화번호 메타데이터 확인 실패: {message}",
-      "wabaNoApps": "WABA에 구독된 앱이 없습니다. 설정을 다시 저장해 구독하세요.",
+      "wabaNoApps": "WhatsApp 계정에서 AiBA에 설정된 Meta 앱을 구독하세요.",
       "wabaCheckFailed": "WABA 구독 확인 실패: {message}",
       "noWabaId": "등록된 WABA ID가 없습니다 — WABA ID 없이는 웹훅을 연결할 수 없습니다. 양식에 추가한 후 다시 저장하세요."
     },
