@@ -162,7 +162,7 @@ describe('sales pipeline reply synchronization', () => {
     ['A', 'PRICE_TOO_HIGH', 'price'],
     ['Yes', 'YES_INTERESTED', 'lead'],
   ])('recognizes %s with payload %s', async (text, button, expected) => {
-    const { rows } = await db.query(
+    const { rows } = await db.query<{ intent: string | null }>(
       'SELECT pipeline_message_intent($1,$2) AS intent',
       [text, button]
     );

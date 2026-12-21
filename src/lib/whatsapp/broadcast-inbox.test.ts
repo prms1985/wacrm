@@ -21,6 +21,7 @@ const campaign = {
   account_id: 'account',
   template_name: 'promo',
   template_language: 'en',
+  created_at: '2026-10-15T08:59:00Z',
 };
 const historical = {
   id: 'r1',
@@ -41,6 +42,8 @@ type Call = {
 const calls: Call[] = [];
 let existingChat = false;
 let insertResult = () => Response.json([{ id: 'saved' }]);
+let recipient = historical;
+let receipts: { wamid: string; status: string; status_at: string }[] = [];
 
 // Run the real PostgREST query builder, including its conflict and account
 // filters, against local responses. No network requests or actual sends.
@@ -82,10 +85,11 @@ const db = createClient('https://example.invalid', 'test', {
         return Response.json(existingChat ? [{ id: 'chat' }] : []);
       }
       if (table === 'messages' && method === 'POST') return insertResult();
-      if (table === 'pending_message_statuses') return Response.json([]);
+      if (table === 'pending_message_statuses')
+        return Response.json(query.wamid?.startsWith('in.') ? receipts : []);
       if (table === 'broadcasts') return Response.json(campaign);
       if (table === 'broadcast_recipients')
-        return Response.json(query.id ? [] : [historical]);
+        return Response.json(query.id ? [] : [recipient]);
       return Response.json({ message: 'Unexpected query' }, { status: 400 });
     },
   },
@@ -98,6 +102,8 @@ function requests(table: string, method = 'GET') {
 afterEach(() => {
   calls.length = 0;
   existingChat = false;
+  recipient = historical;
+  receipts = [];
   insertResult = () => Response.json([{ id: 'saved' }]);
   vi.restoreAllMocks();
 });
@@ -232,6 +238,30 @@ describe('broadcast inbox history', () => {
     expect(
       requests('broadcast_recipients', 'PATCH').map((r) => r.body.status)
     ).toEqual(['sent', 'failed']);
+  });
+
+  it('uses the account’s WhatsApp receipt when a browser timestamp predates the campaign', async () => {
+    recipient = { ...historical, sent_at: '2026-10-14T22:30:00Z' };
+    receipts = [
+      { wamid: 'wamid.old', status: 'sent', status_at: historical.sent_at },
+      {
+        wamid: 'wamid.old',
+        status: 'failed',
+        status_at: '2026-10-15T09:02:00Z',
+      },
+    ];
+    await restoreBroadcastInbox(db, 'campaign', true);
+    expect(requests('pending_message_statuses')[0].query).toMatchObject({
+      account_id: 'eq.account',
+      wamid: 'in.(wamid.old)',
+    });
+    expect(requests('messages', 'POST')[0].body.created_at).toBe(
+      historical.sent_at
+    );
+    expect(requests('conversations', 'PATCH')[0].body.last_message_at).toBe(
+      historical.sent_at
+    );
+    expect(send).not.toHaveBeenCalled();
   });
 
   it('previews, restores and deduplicates a historical send without sending anything', async () => {

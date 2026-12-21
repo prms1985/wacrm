@@ -3,6 +3,39 @@ import { chunk } from '@/lib/supabase/paged-query';
 import { recordBroadcastMessage } from './broadcast-inbox';
 import { resolveTemplateRow } from './template-body';
 
+// Older dashboard builds stamped recipients with the browser clock. If a
+// send predates its campaign, use the provider's timestamp before recording
+// the message consumes the parked receipts. Preserve valid send times.
+async function recoverSendTimes(
+  db: SupabaseClient,
+  accountId: string,
+  createdAt: string,
+  recipients: { sent_at: string; whatsapp_message_id: string }[]
+) {
+  const start = Date.parse(createdAt);
+  const ids = recipients
+    .filter((r) => Date.parse(r.sent_at) < start)
+    .map((r) => r.whatsapp_message_id);
+  const times = new Map<string, string>();
+  for (const batch of chunk(ids, 40)) {
+    const { data, error } = await db
+      .from('pending_message_statuses')
+      .select('wamid,status,status_at')
+      .eq('account_id', accountId)
+      .in('wamid', batch)
+      .in('status', ['sent', 'failed'])
+      .not('status_at', 'is', null);
+    if (error) throw new Error(error.message);
+    for (const receipt of data ?? []) {
+      if (Date.parse(receipt.status_at) < start) continue;
+      if (receipt.status === 'sent' || !times.has(receipt.wamid)) {
+        times.set(receipt.wamid, receipt.status_at);
+      }
+    }
+  }
+  return times;
+}
+
 /** Local operator command. Only read campaigns and write missing chat history. */
 export async function restoreBroadcastInbox(
   db: SupabaseClient,
@@ -11,7 +44,7 @@ export async function restoreBroadcastInbox(
 ) {
   const { data: campaign, error } = await db
     .from('broadcasts')
-    .select('account_id, user_id, template_name, template_language')
+    .select('account_id, user_id, template_name, template_language, created_at')
     .eq('id', broadcastId)
     .single();
   if (error || !campaign) throw new Error('Could not load broadcast');
@@ -45,6 +78,12 @@ export async function restoreBroadcastInbox(
     counts.eligible += data.length;
     if (!apply) continue;
 
+    const times = await recoverSendTimes(
+      db,
+      campaign.account_id,
+      campaign.created_at,
+      data
+    );
     for (const batch of chunk(data, 10)) {
       await Promise.all(
         batch.map(async (recipient) => {
@@ -66,7 +105,8 @@ export async function restoreBroadcastInbox(
               ? recipient.template_params
               : [],
             whatsappMessageId: recipient.whatsapp_message_id,
-            sentAt: recipient.sent_at,
+            sentAt:
+              times.get(recipient.whatsapp_message_id) ?? recipient.sent_at,
             status,
           });
           counts[result]++;
