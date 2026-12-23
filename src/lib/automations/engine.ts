@@ -70,19 +70,19 @@ export interface DispatchInput {
 }
 
 /**
- * Fire all active automations matching the given trigger for an
- * account.
+ * Run all active automations matching this event. A match counts even if
+ * a later step fails or waits, since the run may already have sent a reply.
+ * Only 'no_match' confirms that the webhook can fall back to AI.
  *
- * Must never throw — callers use fire-and-forget from the webhook.
- * All errors are caught and logged; per-automation failures are
- * recorded into automation_logs with status='failed'.
+ * Never throw into the webhook. A failure in one automation should
+ * not prevent the remaining matching automations from running.
  */
 export async function runAutomationsForTrigger(
   input: DispatchInput
-): Promise<void> {
+): Promise<'matched' | 'no_match' | 'skipped'> {
   try {
     if (!(await runtimeCapabilityAllowed(input.accountId, 'inbox.reply')))
-      return;
+      return 'skipped';
     const db = supabaseAdmin();
 
     // Tenant isolation. `contactId` can be caller-supplied (the manual
@@ -101,14 +101,14 @@ export async function runAutomationsForTrigger(
         .maybeSingle();
       if (ownErr) {
         console.error('[automations] contact ownership check failed:', ownErr);
-        return;
+        return 'skipped';
       }
       if (!owned) {
         console.warn(
           '[automations] contact not in account, refusing dispatch',
           input.contactId
         );
-        return;
+        return 'skipped';
       }
     }
 
@@ -130,14 +130,14 @@ export async function runAutomationsForTrigger(
           '[automations] conversation ownership check failed:',
           convErr
         );
-        return;
+        return 'skipped';
       }
       if (!conv) {
         console.warn(
           '[automations] conversation not in account, refusing dispatch',
           input.context.conversation_id
         );
-        return;
+        return 'skipped';
       }
     }
 
@@ -150,20 +150,24 @@ export async function runAutomationsForTrigger(
 
     if (error) {
       console.error('[automations] fetch failed:', error);
-      return;
+      return 'skipped';
     }
-    if (!automations || automations.length === 0) return;
+    if (!automations || automations.length === 0) return 'no_match';
 
+    let matched = false;
     for (const automation of automations as Automation[]) {
       if (!triggerMatches(automation, input.context)) continue;
+      matched = true;
       try {
         await executeAutomation(automation, input);
       } catch (err) {
         console.error('[automations] execute failed:', automation.id, err);
       }
     }
+    return matched ? 'matched' : 'no_match';
   } catch (err) {
     console.error('[automations] dispatch failed:', err);
+    return 'skipped';
   }
 }
 

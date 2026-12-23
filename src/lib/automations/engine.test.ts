@@ -223,13 +223,14 @@ describe('runAutomationsForTrigger — tenant isolation', () => {
     h.state.automations = [automationWithUpdateStep()];
     h.state.steps = [updateStep()];
 
-    await runAutomationsForTrigger({
+    const result = await runAutomationsForTrigger({
       accountId: ACCOUNT,
       triggerType: 'new_message_received',
       contactId: 'victim-contact-uuid',
       context: { message_text: 'manual trigger' },
     });
 
+    expect(result).toBe('skipped');
     // Bailed at the guard: never fetched automations, never wrote a contact.
     expect(h.state.fromCalls).toContain('contacts');
     expect(h.state.fromCalls).not.toContain('automations');
@@ -238,15 +239,16 @@ describe('runAutomationsForTrigger — tenant isolation', () => {
 
   it('proceeds past the guard when the contact belongs to the account', async () => {
     h.state.owned = { id: 'c1' };
-    h.state.automations = []; // no matching automations; just prove we got past the guard
+    h.state.automations = [];
 
-    await runAutomationsForTrigger({
+    const result = await runAutomationsForTrigger({
       accountId: ACCOUNT,
       triggerType: 'new_message_received',
       contactId: 'c1',
       context: {},
     });
 
+    expect(result).toBe('no_match');
     expect(h.state.fromCalls).toContain('automations');
   });
 
@@ -292,13 +294,14 @@ describe('runAutomationsForTrigger — tenant isolation', () => {
     h.state.automations = [automationWithUpdateStep()];
     h.state.steps = [updateStep()];
 
-    await runAutomationsForTrigger({
+    const result = await runAutomationsForTrigger({
       accountId: ACCOUNT,
       triggerType: 'new_message_received',
       contactId: 'c1',
       context: {},
     });
 
+    expect(result).toBe('matched');
     expect(h.state.updateCalls).toHaveLength(1);
     const filters = h.state.updateCalls[0].filters;
     expect(filters).toContainEqual(['eq', 'id', 'c1']);
@@ -616,6 +619,33 @@ describe('triggerMatches — keyword_match', () => {
 
   const on = (a: Automation, text: string) =>
     triggerMatches(a, { message_text: text });
+
+  it.each([
+    ['Hi', 'no_match'],
+    ['What are the plans available', 'no_match'],
+    ['Can I book a DEMO?', 'matched'],
+    ['Start Free Trial', 'matched'],
+    ['not interested', 'matched'],
+    ['I need support', 'matched'],
+  ])('reports the dispatch result for "%s"', async (text, expected) => {
+    h.state.automations = [
+      {
+        ...automation({
+          keywords: ['Start Free Trial', 'demo', 'not interested'],
+        }),
+      },
+      { ...automation({ keywords: ['support'] }), id: 'a2' },
+    ];
+
+    const result = await runAutomationsForTrigger({
+      accountId: ACCOUNT,
+      triggerType: 'keyword_match',
+      context: { message_text: text },
+    });
+
+    expect(result).toBe(expected);
+    expect(h.state.logInserts).toHaveLength(expected === 'matched' ? 1 : 0);
+  });
 
   it('keeps `contains` as a raw substring test', () => {
     // Issue #409 asked for this to become word-boundary matching. It

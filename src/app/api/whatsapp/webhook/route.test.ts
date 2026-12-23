@@ -405,10 +405,10 @@ beforeEach(() => {
   h.syncPipelineReplies.mockResolvedValue({ data: 1, error: null })
   h.runAutomationsForTrigger.mockImplementation(() => {
     h.state.automationStarted++
-    return new Promise<void>((resolve) => {
+    return new Promise<'no_match'>((resolve) => {
       setTimeout(() => {
         h.state.automationCompleted++
-        resolve()
+        resolve('no_match')
       }, 0)
     })
   })
@@ -1087,6 +1087,50 @@ describe('status webhook: failed statuses keep Meta\'s reason (#535)', () => {
   })
 })
 
+describe('inbound webhook: AI fallback after automation dispatch', () => {
+  it('offers unmatched text to AI even when a welcome automation ran', async () => {
+    h.runAutomationsForTrigger.mockImplementation(async ({ triggerType }) =>
+      triggerType === 'first_inbound_message' ? 'matched' : 'no_match',
+    )
+    const text = 'What are the plans available'
+    await runWebhook({ ...TEXT_MESSAGE, text: { body: text } })
+
+    expect(h.runAutomationsForTrigger).toHaveBeenCalledWith(
+      expect.objectContaining({
+        triggerType: 'keyword_match',
+        context: expect.objectContaining({ message_text: text }),
+      }),
+    )
+    expect(h.dispatchInboundToAiReply).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ inboundMessageId: TEXT_MESSAGE.id }),
+    )
+  })
+
+  it.each(['keyword_match', 'new_message_received'])(
+    'leaves the reply to a matching %s automation and still delivers the webhook',
+    async (matchingTrigger) => {
+      h.runAutomationsForTrigger.mockImplementation(async ({ triggerType }) =>
+        triggerType === matchingTrigger ? 'matched' : 'no_match',
+      )
+      await runWebhook({ ...TEXT_MESSAGE, text: { body: 'Can I book a demo?' } })
+
+      expect(h.dispatchInboundToAiReply).not.toHaveBeenCalled()
+      expect(h.syncPipelineReplies).toHaveBeenCalledTimes(1)
+      expect(h.dispatchWebhookEvent).toHaveBeenCalledTimes(1)
+    },
+  )
+
+  it('does not risk a second reply when keyword matching could not be checked', async () => {
+    h.runAutomationsForTrigger.mockImplementation(async ({ triggerType }) =>
+      triggerType === 'keyword_match' ? 'skipped' : 'no_match',
+    )
+    await runWebhook()
+
+    expect(h.dispatchInboundToAiReply).not.toHaveBeenCalled()
+    expect(h.dispatchWebhookEvent).toHaveBeenCalledTimes(1)
+  })
+})
+
 describe('inbound webhook: automation waiting for a reply', () => {
   const triggersFired = () =>
     h.runAutomationsForTrigger.mock.calls.map(
@@ -1123,6 +1167,7 @@ describe('inbound webhook: automation waiting for a reply', () => {
     await runWebhook()
 
     expect(h.resumeAwaitingReply).not.toHaveBeenCalled()
+    expect(h.dispatchInboundToAiReply).not.toHaveBeenCalled()
   })
 })
 

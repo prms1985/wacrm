@@ -81,10 +81,10 @@ acknowledgement; the AI pauses and hands the conversation to the configured
 agent/shared queue. Staff can complete an unfinished AI draft by editing and
 saving it. No model tool can approve a quotation or send its PDF.
 
-Existing AI reply caps and human handoff rules apply. Existing message/keyword
-automations still take precedence and can suppress AI auto-replies. A first
-message welcome automation does not suppress AI intake. No existing automation
-or account AI configuration is enabled automatically by this change.
+Existing AI reply caps and human handoff rules apply. An active keyword
+automation takes precedence only when the incoming message matches its rule.
+An automation triggered by every new message takes precedence on every message.
+A first-message welcome automation can run alongside AI intake.
 
 ## Internal API
 

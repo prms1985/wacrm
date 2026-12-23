@@ -848,8 +848,7 @@ async function processMessage(
   // Fire any automations that react to this webhook event. All dispatches
   // run here (not earlier) so the contact, conversation, and inbound
   // message all exist before any step — including send_message — runs.
-  // Fire-and-forget: a slow or failing automation must not block the
-  // webhook's 200 OK response to Meta.
+  // This runs after the webhook's 200 OK response to Meta.
   const inboundText = contentText ?? message.text?.body ?? ''
 
   // An automation parked at a "wait for reply" Send Buttons / Send List
@@ -900,6 +899,9 @@ async function processMessage(
   // listens to only one trigger runs only when that trigger matches.
   if (contactOutcome.wasCreated) automationTriggers.unshift('new_contact_created')
   if (isFirstInboundMessage) automationTriggers.unshift('first_inbound_message')
+  let canAutoReply =
+    !contentConsumed && !interactiveReplyId && inboundText.trim().length > 0
+
   // Awaited — not fire-and-forget. We're inside the route's `after()`
   // block, which only keeps the function alive for promises it can see, so
   // a detached dispatch can be frozen part-way through: the log row is
@@ -909,7 +911,7 @@ async function processMessage(
   // and never throws; the `.catch` is belt-and-braces so one trigger
   // type's failure can't skip the rest of the loop.
   for (const triggerType of automationTriggers) {
-    await runAutomationsForTrigger({
+    const result = await runAutomationsForTrigger({
       accountId,
       triggerType,
       contactId: contactRecord.id,
@@ -921,6 +923,16 @@ async function processMessage(
         interactive_reply_id: interactiveReplyId ?? undefined,
       },
     }).catch((err) => console.error('[automations] dispatch failed:', err))
+
+    // Welcome and contact automations can run alongside AI. For message
+    // triggers, require a confirmed miss to avoid double replies.
+    if (
+      (triggerType === 'new_message_received' ||
+        triggerType === 'keyword_match') &&
+      result !== 'no_match'
+    ) {
+      canAutoReply = false
+    }
   }
 
   // Give create_deal automations first choice of stage, value and title.
@@ -936,12 +948,9 @@ async function processMessage(
     console.error('[webhook] Failed to sync pipeline reply:', error)
   }
 
-  // AI auto-reply. Runs only for plain-text inbound the deterministic
-  // flow runner did NOT consume (flows win over the LLM), and only when
-  // the account has enabled it. Awaited inside `after()` (same reason as
-  // the webhook dispatch below); `dispatchInboundToAiReply` owns its
-  // eligibility gates + try/catch and never throws.
-  if (!contentConsumed && !interactiveReplyId && inboundText.trim()) {
+  // AI is the fallback for unmatched text. The dispatcher checks account
+  // and conversation eligibility before generating a reply.
+  if (canAutoReply) {
     await dispatchInboundToAiReply({
       accountId,
       conversationId: conversation.id,
